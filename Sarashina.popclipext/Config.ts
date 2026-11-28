@@ -1,11 +1,20 @@
 // #popclip
 // name: Sarashina
+// icon: square S
+// showAs: text
 // description: 選択した文章を Sarashina Translateで日英翻訳・日本語要約します。
 // identifier: io.github.kanmo.popclip.sarashina-translate
-// popclipVersion: 4586
-// entitlements: [network]
-// after: preview-result
+// popclipVersion: 6221
+// entitlements: [network, script]
+// shellScriptRationale: Show wrapped, scrollable results in a nonactivating macOS panel.
 
+declare const popclip: {
+  showText(text: string, options: { preview: true }): void;
+  runShellScriptFile(path: string, options: { stdin: string; arguments: string[] }): Promise<unknown>;
+};
+
+const summaryTitle = "要約";
+const compactLength = 32;
 const httpSuccess = 200;
 const httpRedirect = 300;
 
@@ -62,12 +71,18 @@ async function request(path: string, body: object, settings: Settings) {
   });
 }
 
-function resultText(value: unknown): string {
+async function showResult(value: unknown, title: string) {
   if (typeof value !== "string" || !value.trim()) {
     throw new Error("Sarashina から結果を取得できませんでした。");
   }
 
-  return value;
+  // Keep short results beside the selection.
+  if (Array.from(value).length <= compactLength && !/[\r\n]/.test(value)) {
+    popclip.showText(value, { preview: true });
+    return;
+  }
+
+  await popclip.runShellScriptFile("ShowTranslation.sh", { stdin: value, arguments: [title] });
 }
 
 function translate(source: Language, target: Language) {
@@ -83,7 +98,7 @@ function translate(source: Language, target: Language) {
       target_lang: target,
     }, settings);
 
-    return resultText(result?.translated_text);
+    await showResult(result?.translated_text, "訳文");
   };
 }
 
@@ -97,11 +112,11 @@ async function summarize(input: Selection, settings: Settings) {
     ],
   }, settings);
 
-  return resultText(result?.choices?.[0]?.message?.content);
+  await showResult(result?.choices?.[0]?.message?.content, summaryTitle);
 }
 
 export const actions = [
-  { title: "sarashinaで日本語に翻訳", code: translate("en", "ja") },
-  { title: "sarashinaで英語に翻訳", code: translate("ja", "en") },
-  { title: "sarashinaで要約", code: summarize },
+  { title: "日本語訳", icon: "square あ", code: translate("en", "ja") },
+  { title: "英訳", icon: "square A", code: translate("ja", "en") },
+  { title: summaryTitle, icon: "symbol:text.alignleft", code: summarize },
 ];
