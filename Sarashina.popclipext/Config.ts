@@ -41,6 +41,7 @@ async function request(path: string, body: object, settings: Settings) {
     xhr.open("POST", apiRoot + path);
     xhr.setRequestHeader("Content-Type", "application/json");
     xhr.setRequestHeader("Authorization", "Bearer " + key);
+    xhr.setRequestHeader("sarashina-dangerous-direct-browser-access", "true");
 
     // Only expose the HTTP status on failure.
     xhr.onload = () => {
