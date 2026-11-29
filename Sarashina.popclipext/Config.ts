@@ -2,12 +2,13 @@
 // name: Sarashina
 // icon: square S
 // showAs: text
-// description: 選択した文章を Sarashina で日英翻訳・要約・推敲します。
+// description: 選択した文章を Sarashina で日英翻訳・要約・推敲・読み上げできます。
 // identifier: io.github.kanmo.popclip.sarashina-translate
 // popclipVersion: 6221
 // entitlements: [network, script]
-// shellScriptRationale: Show wrapped, scrollable results in a nonactivating macOS panel.
+// shellScriptRationale: Show wrapped, scrollable results in a nonactivating macOS panel, and preview or save synthesized speech.
 
+import { synthesize } from "./speech";
 import { polishPrompt, summaryPrompt } from "./prompts";
 
 declare const popclip: {
@@ -83,7 +84,7 @@ async function showResult(value: unknown, title: string) {
     return;
   }
 
-  await popclip.runShellScriptFile("ShowTranslation.sh", { stdin: value, arguments: [title] });
+  await popclip.runShellScriptFile("ShowPanel.sh", { stdin: value, arguments: ["translation", title] });
 }
 
 function translate(source: Language, target: Language) {
@@ -120,9 +121,38 @@ function chatAction(title: string, icon: string, prompt: string) {
   return { title, icon, code };
 }
 
+const speechMin = 2;
+const speechMax = 700;
+
+async function previewSpeech(input: Selection, settings: Settings, speed: number) {
+  const text = input.text.replace(/\r\n?/g, "\n").normalize("NFC").trim();
+  const length = Array.from(text).length;
+  if (length < speechMin || length > speechMax) {
+    throw new Error("読み上げる文章は 2〜700 文字で選択してください。");
+  }
+
+  const key = settings.apiKey?.trim();
+  if (!key || /[\x00-\x1f\x7f]/.test(key)) {
+    throw new Error("拡張設定で Sarashina API キーを確認してください。");
+  }
+
+  const audio = await synthesize(apiRoot, text, key, speed);
+  await popclip.runShellScriptFile("ShowPanel.sh", {
+    stdin: audio, arguments: ["speech", String(speed)],
+  });
+}
+
 export const actions = [
   { title: "日本語訳", icon: "square あ", code: translate("en", "ja") },
   { title: "英訳", icon: "square A", code: translate("ja", "en") },
   chatAction("要約", "symbol:text.alignleft", summaryPrompt),
   chatAction("推敲", "symbol:pencil", polishPrompt),
+  {
+    title: "読み上げ",
+    icon: "symbol:speaker.wave.2",
+    submenu: [1, 1.25, 1.5, 2].map(speed => ({
+      title: `${speed}倍速`,
+      code: (input: Selection, settings: Settings) => previewSpeech(input, settings, speed),
+    })),
+  },
 ];
