@@ -8,6 +8,7 @@
 // entitlements: [network, script]
 // shellScriptRationale: Show wrapped, scrollable results in a nonactivating macOS panel, preview or save synthesized speech, and read a copied image.
 
+import { post } from "./request";
 import { visionRequest } from "./vision";
 import { synthesize } from "./speech";
 import { polishPrompt, summaryPrompt } from "./prompts";
@@ -48,30 +49,19 @@ async function request(path: string, body: object, settings: Settings) {
     throw new Error("拡張設定で Sarashina API キーを入力してください。");
   }
 
-  return new Promise<{ translated_text?: string; choices?: { message?: { content?: string } }[] }>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", apiRoot + path);
-    xhr.setRequestHeader("Content-Type", "application/json");
-    xhr.setRequestHeader("Authorization", "Bearer " + key);
-    xhr.setRequestHeader("sarashina-dangerous-direct-browser-access", "true");
+  const response = await post(apiRoot + path, body, key, "text");
+  if (response.status < httpSuccess || response.status >= httpRedirect) {
+    throw new Error("Sarashina API エラー (HTTP " + response.status + ")");
+  }
 
-    // Only expose the HTTP status on failure.
-    xhr.onload = () => {
-      if (xhr.status < httpSuccess || xhr.status >= httpRedirect) {
-        reject(new Error("Sarashina API エラー (HTTP " + xhr.status + ")"));
-        return;
-      }
-
-      try {
-        resolve(JSON.parse(xhr.responseText));
-      } catch {
-        reject(new Error("Sarashina の応答を読み取れませんでした。"));
-      }
+  try {
+    return JSON.parse(response.responseText) as {
+      translated_text?: string;
+      choices?: { message?: { content?: string } }[];
     };
-
-    xhr.onerror = () => reject(new Error("Sarashina に接続できませんでした。"));
-    xhr.send(JSON.stringify(body));
-  });
+  } catch {
+    throw new Error("Sarashina の応答を読み取れませんでした。");
+  }
 }
 
 async function showResult(value: unknown, title: string) {

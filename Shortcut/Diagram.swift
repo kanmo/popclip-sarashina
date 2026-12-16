@@ -29,6 +29,8 @@ struct DiagramService {
     private let resources: URL
     private let endpoint = URL(string: "https://api.sarashina.ai/v1/chat/completions")!
     private let success = 200..<300
+    private let tooManyRequests = 429
+    private let windowSeconds = 60
     private let requestTimeout: TimeInterval = 120
 
     init(resources: URL) {
@@ -67,6 +69,21 @@ struct DiagramService {
         return image
     }
 
+    private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        let result = try await URLSession.shared.data(for: request)
+        guard let response = result.1 as? HTTPURLResponse,
+              response.statusCode == tooManyRequests,
+              let delay = response.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespaces),
+              delay.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let seconds = Int(delay), (0...windowSeconds).contains(seconds) else {
+            return result
+        }
+
+        // Retry the original image once, even if the clipboard has changed.
+        try await Task.sleep(for: .seconds(seconds))
+        return try await URLSession.shared.data(for: request)
+    }
+
     func explain(_ image: String, key: String) async throws {
         let config = try Data(contentsOf: resources.appendingPathComponent("diagram.json"))
         let diagram = try JSONDecoder().decode(Diagram.self, from: config)
@@ -81,7 +98,7 @@ struct DiagramService {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "model": diagram.model, "messages": [["role": "user", "content": content]]
         ])
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await send(request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard success.contains(status) else {
             throw DiagramError.message("Sarashina API エラー (HTTP \(status))")
