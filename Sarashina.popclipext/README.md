@@ -25,6 +25,8 @@ Mac で文章を選択し、PopClip から英日翻訳、日英翻訳、日本�
 
 翻訳は 1 回につき 5,000 文字までです。要約と推敲には sarashina3.2-mini-thinking を使います。拡張設定の「要約・推敲の思考レベル」で、標準の medium と速度優先の low を選べます。
 
+Web の図は、右クリックで「画像をコピー」し、PopClip バーの「コピーした図を説明」を押します。バーは近くの文字をドラッグ選択して開けます。ブラウザが図を HTML としてコピーした場合は、その中の画像が1枚なら HTTPS の画像データを取得します。画像全体を Sarashina Vision API に送り、日本語の説明を表示します。
+
 ## データの送信先
 
 アクションをクリックすると、拡張は選択した文章を利用者の API キーで api.sarashina.ai に直接送信します。API の利用にはご自身のアカウントの利用条件と制限が適用されます。[利用規約](https://sarashina.ai/terms)・[API 利用ガイド](https://docs.sarashina.ai/introduction)

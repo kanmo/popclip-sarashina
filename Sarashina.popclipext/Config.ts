@@ -2,18 +2,20 @@
 // name: Sarashina
 // icon: square S
 // showAs: text
-// description: 選択した文章を Sarashina で日英翻訳・要約・推敲・読み上げできます。
+// description: 選択した文章を Sarashina で日英翻訳・要約・推敲・読み上げ、コピーした図の説明ができます。
 // identifier: io.github.kanmo.popclip.sarashina-translate
 // popclipVersion: 6221
 // entitlements: [network, script]
-// shellScriptRationale: Show wrapped, scrollable results in a nonactivating macOS panel, and preview or save synthesized speech.
+// shellScriptRationale: Show wrapped, scrollable results in a nonactivating macOS panel, preview or save synthesized speech, and read a copied image.
 
+import { post } from "./request";
+import { visionRequest } from "./vision";
 import { synthesize } from "./speech";
 import { polishPrompt, summaryPrompt } from "./prompts";
 
 declare const popclip: {
   showText(text: string, options: { preview: true }): void;
-  runShellScriptFile(path: string, options: { stdin: string; arguments: string[] }): Promise<unknown>;
+  runShellScriptFile(path: string, options?: { stdin: string; arguments: string[] }): Promise<{ stdout: string }>;
 };
 
 const compactLength = 32;
@@ -47,30 +49,19 @@ async function request(path: string, body: object, settings: Settings) {
     throw new Error("拡張設定で Sarashina API キーを入力してください。");
   }
 
-  return new Promise<{ translated_text?: string; choices?: { message?: { content?: string } }[] }>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", apiRoot + path);
-    xhr.setRequestHeader("Content-Type", "application/json");
-    xhr.setRequestHeader("Authorization", "Bearer " + key);
-    xhr.setRequestHeader("sarashina-dangerous-direct-browser-access", "true");
+  const response = await post(apiRoot + path, body, key, "text");
+  if (response.status < httpSuccess || response.status >= httpRedirect) {
+    throw new Error("Sarashina API エラー (HTTP " + response.status + ")");
+  }
 
-    // Only expose the HTTP status on failure.
-    xhr.onload = () => {
-      if (xhr.status < httpSuccess || xhr.status >= httpRedirect) {
-        reject(new Error("Sarashina API エラー (HTTP " + xhr.status + ")"));
-        return;
-      }
-
-      try {
-        resolve(JSON.parse(xhr.responseText));
-      } catch {
-        reject(new Error("Sarashina の応答を読み取れませんでした。"));
-      }
+  try {
+    return JSON.parse(response.responseText) as {
+      translated_text?: string;
+      choices?: { message?: { content?: string } }[];
     };
-
-    xhr.onerror = () => reject(new Error("Sarashina に接続できませんでした。"));
-    xhr.send(JSON.stringify(body));
-  });
+  } catch {
+    throw new Error("Sarashina の応答を読み取れませんでした。");
+  }
 }
 
 async function showResult(value: unknown, title: string) {
@@ -142,6 +133,21 @@ async function previewSpeech(input: Selection, settings: Settings, speed: number
   });
 }
 
+async function explainCopiedImage(_input: Selection, settings: Settings) {
+  if (!settings.apiKey?.trim()) {
+    throw new Error("拡張設定で Sarashina API キーを入力してください。");
+  }
+
+  const capture = await popclip.runShellScriptFile("PrepareImage.sh");
+  const image = capture.stdout.trim();
+  if (!image) {
+    return;
+  }
+
+  const result = await request("/chat/completions", visionRequest(image), settings);
+  await showResult(result.choices?.[0]?.message?.content, "図の説明");
+}
+
 export const actions = [
   { title: "日本語訳", icon: "square あ", code: translate("en", "ja") },
   { title: "英訳", icon: "square A", code: translate("ja", "en") },
@@ -155,4 +161,5 @@ export const actions = [
       code: (input: Selection, settings: Settings) => previewSpeech(input, settings, speed),
     })),
   },
+  { title: "コピーした図を説明", icon: "symbol:photo", requirements: [], code: explainCopiedImage },
 ];
