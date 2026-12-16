@@ -41,7 +41,8 @@ function run([title]) {
     }
   }
 
-  const style = $.NSWindowStyleMaskTitled | $.NSWindowStyleMaskClosable | $.NSWindowStyleMaskNonactivatingPanel;
+  const style = $.NSWindowStyleMaskTitled | $.NSWindowStyleMaskClosable |
+    $.NSWindowStyleMaskResizable | $.NSWindowStyleMaskNonactivatingPanel;
   const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(
     $.NSMakeRect(0, 0, panelWidth, height), style, $.NSBackingStoreBuffered, false
   );

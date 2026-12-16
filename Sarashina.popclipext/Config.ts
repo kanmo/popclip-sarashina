@@ -2,18 +2,17 @@
 // name: Sarashina
 // icon: square S
 // showAs: text
-// description: 選択した文章を Sarashina で日英翻訳・要約・推敲・読み上げ、画面上の図の説明・表のコピーができます。
+// description: 選択した文章を Sarashina で日英翻訳・要約・推敲・読み上げ、コピーした図の説明ができます。
 // identifier: io.github.kanmo.popclip.sarashina-translate
 // popclipVersion: 6221
 // entitlements: [network, script]
-// shellScriptRationale: Show wrapped, scrollable results in a nonactivating macOS panel, preview or save synthesized speech, and capture a user-selected screen region.
+// shellScriptRationale: Show wrapped, scrollable results in a nonactivating macOS panel, preview or save synthesized speech, and read a copied image.
 
-import { diagramPrompt, tablePrompt, tableText, visionRequest } from "./vision";
+import { visionRequest } from "./vision";
 import { synthesize } from "./speech";
 import { polishPrompt, summaryPrompt } from "./prompts";
 
 declare const popclip: {
-  copyText(text: string): Promise<void>;
   showText(text: string, options: { preview: true }): void;
   runShellScriptFile(path: string, options?: { stdin: string; arguments: string[] }): Promise<{ stdout: string }>;
 };
@@ -144,33 +143,22 @@ async function previewSpeech(input: Selection, settings: Settings, speed: number
   });
 }
 
-function screenAction(title: string, icon: string, prompt: string, deliver: (value: string) => Promise<void>) {
-  async function code(_input: Selection, settings: Settings) {
-    if (!settings.apiKey?.trim()) {
-      throw new Error("拡張設定で Sarashina API キーを入力してください。");
-    }
-
-    const capture = await popclip.runShellScriptFile("CaptureRegion.sh");
-    const image = capture.stdout.trim();
-    if (!image) {
-      return;
-    }
-
-    const result = await request("/chat/completions", visionRequest(image, prompt), settings);
-    const answer = result.choices?.[0]?.message?.content;
-    if (!answer?.trim()) {
-      throw new Error("Sarashina から結果を取得できませんでした。");
-    }
-
-    await deliver(answer);
+async function explainCopiedImage(_input: Selection, settings: Settings) {
+  if (!settings.apiKey?.trim()) {
+    throw new Error("拡張設定で Sarashina API キーを入力してください。");
   }
 
-  return { title, icon, requirements: ["!text"], code };
+  const capture = await popclip.runShellScriptFile("PrepareImage.sh");
+  const image = capture.stdout.trim();
+  if (!image) {
+    return;
+  }
+
+  const result = await request("/chat/completions", visionRequest(image), settings);
+  await showResult(result.choices?.[0]?.message?.content, "図の説明");
 }
 
 export const actions = [
-  screenAction("図を説明", "symbol:photo", diagramPrompt, value => showResult(value, "図の説明")),
-  screenAction("表としてコピー", "symbol:tablecells", tablePrompt, value => popclip.copyText(tableText(value))),
   { title: "日本語訳", icon: "square あ", code: translate("en", "ja") },
   { title: "英訳", icon: "square A", code: translate("ja", "en") },
   chatAction("要約", "symbol:text.alignleft", summaryPrompt),
@@ -183,4 +171,5 @@ export const actions = [
       code: (input: Selection, settings: Settings) => previewSpeech(input, settings, speed),
     })),
   },
+  { title: "コピーした図を説明", icon: "symbol:photo", requirements: [], code: explainCopiedImage },
 ];

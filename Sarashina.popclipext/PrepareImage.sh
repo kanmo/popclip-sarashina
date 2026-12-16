@@ -1,14 +1,20 @@
 #!/bin/bash
 set -eu
 
-# Isolate simultaneous captures and remove image data on exit.
+# Remove temporary image data after preparing the request.
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
-image="$workdir/region.png"
-/usr/sbin/screencapture -ixd -s -t png "$image" || {
-  if [[ -s "$image" ]]; then exit 1; fi
-  exit 0
-}
+image="$workdir/image.png"
+
+source_url=$(/usr/bin/osascript -l JavaScript "$(dirname "$0")/ClipboardImage.ts" "$image")
+if [[ -n "$source_url" ]]; then
+  # Some browsers copy a single HTML image instead of bitmap data.
+  max_bytes=$((24 * 1024 * 1024))
+  /usr/bin/curl --disable --fail --silent --show-error --location --globoff \
+    --proto '=https' --proto-redir '=https' --max-time 15 --max-filesize "$max_bytes" \
+    --output "$workdir/original" -- "$source_url"
+  /usr/bin/sips -s format png "$workdir/original" --out "$image" >/dev/null
+fi
 [[ -s "$image" ]] || exit 0
 
 # Pad small or narrow selections before fitting the API pixel budget.
